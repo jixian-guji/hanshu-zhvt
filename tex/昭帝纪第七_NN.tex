@@ -1,0 +1,249 @@
+\documentclass{zhvt-classic}
+
+% 使用本地源流明体（GenRyuMin2 TW）按文件路径加载，不依赖系统字体名
+% 版框（内框／界栏／书口侧栏／鱼尾）改用与版心印章同一印泥棕色：
+%   印章图片 yshs.png 实色 = RGB(135,68,52) = HTML 874434
+\usepackage{xcolor}
+\usepackage{tikz}
+% xcolor 与 l3color 是两套色彩注册表，需各注册同名 sealbrown：
+%   xcolor 版 → 供 TikZ/pgf 的 fill= 读取；
+%   L3 版     → 供 cls 版框 \color_stroke:n 读取。
+\definecolor{sealbrown}{HTML}{874434}
+\ExplSyntaxOn
+\color_set:nnn { sealbrown } { HTML } { 874434 }
+\ExplSyntaxOff
+
+\zhvtset{
+  grid color       = sealbrown,
+  main font        = GenRyuMin2TW-SB,
+  main font path   = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+jiazhu font      = GenRyuMin2TW-M,
+  jiazhu font path = C:/Users/Administrator/texmf/fonts/opentype/public/GenRyuMin2TW/,
+  % 页码框容纳 4 字：正常页「九十七」+前置空 1 格=4 行恰好；
+  % 100+ 页「一百零一」共 5 行超出，末字「一/二/三」被框裁掉（2026-10-04 实测），故放宽到 5
+  shukou page number chars = 5,
+  % 书口书名框高从默认 6 字减到 4 字，把省出的 2 字高拨给 chapter 框，
+  % 使 6 字书名+卷名放进 9 字高的 chapter 框后不再压线（2026-10-05）
+  shukou title chars = 4,
+}
+
+\title{汉书}[昭帝纪]
+\author{汉·班固}
+\maker{闲叟漫记·重製}
+
+% ★ 修正书口卷名位置：chapter 框起始位置改回 cls 默认值，避免全局影响。
+%   只在每个卷首页通过 \juan 命令里的空命令微调该页位置（安全，不会跨页污染）。
+\ExplSyntaxOn
+\AtBeginDocument{
+  \dim_set:Nn \l__zhvt_shukou_chapter_title_start_dim
+    { \l__zhvt_shukou_title_height_dim + \l__zhvt_font_size_dim * 2 }
+  \dim_set:Nn \l__zhvt_shukou_page_number_start_dim
+    { \l__zhvt_shukou_chapter_title_start_dim + \l__zhvt_shukou_chapter_title_height_dim }
+}
+\ExplSyntaxOff
+
+% ★ 述赞样式：题头“索隐述赞”四字用黑体（simhei，与正文宋体/仿宋区分）+ 圆角棕框反白；
+%   正文韵文按最初要求用仿宋（simfang），整体缩小字号（21pt）以便每四句单独成列、居列中。
+%   ⚠ 竖排关键：自定义字体家族必须带 RawFeature={vertical:+vert}（仅 +vert）。
+%      simhei 若加 +vhal 会整体加载失败回退成仿宋；simfang 同理只用 +vert。
+\newCJKfontfamily{\shuzanfont}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simhei.ttf}
+\newCJKfontfamily{\shuzanbody}[Path=C:/Windows/Fonts/,RawFeature={vertical:+vert}]{simfang.ttf}
+% 圆角方框题头（2026-11-08 三次修正 · 定稿：字不得越框、不得有重影、墨迹真居中）：
+%   ★ 弃用「隐形棕字节点 + 偏移 fill + 白字」三步法：text=sealbrown 的棕字层并非真隐形，
+%     露出框外的部分会在白底上显出淡影，视觉上就是「反白字超出底纹」。
+%   ★ 改用「定尺寸框 + 单层白字」：框 132pt × 38pt（绝对坐标），圆角 4pt。
+%   ★★ 最大陷阱：pymupdf 的 span bbox 是 **advance 字身盒**，而 simhei 竖排替换字形
+%      (vert) 的**实际墨迹相对字身盒整体左偏约 18pt**。只看 bbox 会误判「字在框内」，
+%      实际笔画已被框左边切断。验收必须做像素级墨迹测量（渲染后统计框内白像素）。
+%   ★ 校准结论（像素实测）：白字节点置于 TikZ (0pt, 8.2pt) —— x 方向**不需补偿**
+%      （墨迹水平本就居中，早先的 -19.6/-9.6 是拿字身盒当墨迹造成的过补偿）；
+%      y 方向 +8.2pt 抵消竖排墨迹垂直偏移。实测墨迹心与框心 dx=0.0 dy=0.0，
+%      四边留白 L/R≈21pt、T/B≈8.5pt，且 21pt > 圆角 4pt，绝不切字越框。
+%   页面 /Rotate 90 后，横长框自然成为竖条、四字竖排一列。
+\newcommand{\shuzanhead}[1]{%
+  \begin{tikzpicture}[baseline={(0,2)}]
+    \fill[sealbrown, rounded corners=6pt]
+      (-76pt,-15pt) rectangle (76pt,15pt);
+    \node[text=white, inner sep=0pt, anchor=center] at (0pt,8.2pt)
+      {\shuzanfont\fontsize{23}{23}\selectfont #1};
+  \end{tikzpicture}%
+}
+
+\begin{document}
+
+% ★★ 版心（书口）排布覆写：把书名放到鱼尾之下（2026-10-04）
+%
+%   cls 默认版心自上而下：书名（title 静态框，在鱼尾之上）→ 鱼尾 → 篇名（chapter 动态框）→ 页码
+%   本模板改为：          鱼尾（位置不动）→ 书名 → 篇名 → 页码分割线 → 页码
+%
+%   手法：把 cls 放在 title 静态框里的书名，改放进 chapter 动态框（鱼尾之下）；
+%         title 静态框留空。书名取 \l__zhvt_title_str，即 \title{...} 的第一参数，
+%         所以换书时只改 \title，不必在此重复写书名。
+%
+%   ⚠ 三条必须遵守的写法（2026-10-04 实测）：
+%     ① 汉字必须用 \hbox{...} 包住。flowfram 会把框内容装进一个宽 14.4mm（= 一个 line_sep
+%        = 书口栏宽）的纵向 minipage 并按该宽度折行，而整页靠 PDF /Rotate 90 显示、
+%        框内文字本身不变向 —— 不包 \hbox 时「围炉夜话」4 字会被逐字折成 4 行，
+%        在版面上就成了横排 4 字并横向溢出版框。
+%     ② 竖排下**一个 \hbox 就是一整列**。书名与篇名要同处一列，必须放进同一个 \hbox；
+%        分成两个 \hbox 时，后一个会被当成新的一列、甩到隔壁栏去
+%        （实测「序」跑到书口栏外侧 14.4mm 的正文列上）。中间的 \quad 在框内是横向空白，
+%        显示出来正好是书名与篇名之间的纵向间隔。
+%     ③ ★ 内容盒要写成 **与框等宽的定宽盒** `\hbox to \l__zhvt_shukou_chapter_title_height_dim{…\hfil}`。
+%        实测：chapter 框是把内容盒沿纵向**居中**摆放的，内容宽度一变，书名就跟着漂：
+%        自然宽度的 \hbox（书名 38.4mm）落在 x=157.2mm，加篇名后（57.6mm）落在 x=152.4mm，
+%        目录页（无篇名）与正文页的书名就差半格。做成等宽盒后，无论有没有篇名，
+%        内容固定从框顶起排，实测两页均落在 x=142.8mm，不再漂。
+\ExplSyntaxOn
+% 把书口 chapter 框（书名+篇名）起始位置下移 1 字高，避免 4 字卷名顶到鱼尾
+% ⚠ cls 的 \__zhvt_calculate_dimensions: 在 \AtBeginDocument 里执行，会重算该 dim；
+%   必须把覆写挂到 begin document 之后，否则会被二次覆盖（2026-10-05 实测）。
+% (旧方案已移到导言区，直接修改 chapter 框起始位置)
+% 卷标题命令 #1=书口篇名(鱼尾) #2=正文卷名（含卷序，卷名内空格用 ~）
+%
+% ★★ 目录页两项修订（2026-10-05，愚大人指出）★★
+%   ① 页码起点统一对齐：
+%      原状 —— 目录项写成 \par\hspace{4em}卷名\hspace{4em}页码，页码起点 = 卷名实宽 + 4em。
+%      卷名实宽随字数变：「卷一~梁惠王上」6 字 +~、「卷七~离娄上」5 字 +~，
+%      差 1 个字位 → 卷七~卷十 4 条的页码整体比其余 10 条高 27.21pt（一个字），看着上下不齐。
+%      改法 —— 卷名补全角空格（宽 = 1 字 = 27.215pt）补足到 **7 字符位**再写进目录，
+%      14 条页码起点遂全部落在同一条竖线上（起点对齐；末字随页码字数自然参差）。
+%      ⚠ 只对目录里的副本 \l_tmpc_tl 补，正文卷名仍用 \l_tmpa_tl 原样 —— 正文像素不受影响。
+%   ② 卷名整体上移半字位：前导 \hspace 由 4em 改 3.5em。
+%      实测原状目录块在版框内偏下（天头留白 139.6pt / 地脚留白 110.7pt），
+%      上移 0.5em = 13.6pt 后上下基本均分，视觉居中。
+\NewDocumentCommand { \juan } { mm } {
+	\clearpage
+	\tl_set:Nn \l__zhvt_chapter_title_tl { #1 }
+	\tl_set:Nn \l_tmpa_tl { #2 }
+	\tl_set_eq:NN \l_tmpc_tl \l_tmpa_tl
+	\int_step_inline:nn { 7 - \str_count:n { #2 } }
+	  { \tl_put_right:Nn \l_tmpc_tl { 　 } }
+	\tl_set:Nx \l_tmpb_tl { \zhnum { page } }
+	\tl_put_left:Nn \l_tmpb_tl { \hspace { 4em } }
+	\tl_put_left:Nn \l_tmpb_tl { \l_tmpc_tl }
+	\tl_put_left:Nn \l_tmpb_tl { \par \hspace { 3.5em } }
+	\addtocontents { toc } { \l_tmpb_tl }
+	\skip_horizontal:n { \l__zhvt_font_size_dim * 4 }
+	\l_tmpa_tl
+	\par
+	\thispagestyle { empty }
+}
+\cs_set_protected:Npn \__zhvt_set_shukou_content: {
+	% ★ 鱼尾上方留白（title 静态框）嵌入闲叟钤印：
+	%   整页 /Rotate 90，故此处把图用 \rotatebox{90} 转正为竖章；
+	%   尺寸卡在版心条幅内（书内约 7mm 宽 × 33.8mm 高，留余量不压鱼尾）。
+	\setstaticcontents * { title } {
+		\vbox_to_ht:nn { \l__zhvt_baseline_skip_dim } {
+			\vskip 14.2pt
+			\hbox_to_wd:nn { \l__zhvt_shukou_title_height_dim } {
+				\hfil
+				\rotatebox [ origin = c ] { 90 } { \includegraphics [ width = 7mm , height = 33.8mm ] { yshs.png } }
+				\hfil
+			}
+		}
+	}
+% ★ 版心（书口）统一改法（2026-11-16 愚大人定）：18pt＋框内居中＋书口文字同版框色
+%   ① 原 27.2pt 时 7 字长篇名（如「廉颇蔺相如列传」）末字溢出 chapter 框、压住页码；
+%      改 \fontsize{18pt}{18pt}，前后 \hfil 令字串在框内居中（不随篇名字数漂移）。
+%   ② \vbox{\vskip 8.2pt} 定量下移，抵消缩字号后栏宽方向 8.2pt 上偏（像素实测 y 中心 543.3 = 原版）。
+%      ⚠ \raisebox / \vspace* 在 flowfram 框内无效；换字号须同步换补偿：16pt→10.1、19pt→7.4。
+%   ③ chapter 与 page~number 均置 \color{sealbrown}（HTML 874434），与版框／界行同色；正文仍黑。
+%   ⚠ 页码字位、钤印、鱼尾、界行、正文一律未动；五部合订本同此口径。
+	\setdynamiccontents * { chapter }
+	{ \color{sealbrown} \vbox { \vskip 8.2pt \hbox to \l__zhvt_shukou_chapter_title_height_dim
+		{ \hfil \fontsize{18pt}{18pt}\selectfont \l__zhvt_title_str \quad \l__zhvt_chapter_title_tl \hfil } } }
+	\setdynamiccontents * { page~number } { \color{sealbrown} \quad \zhnum { page } }
+}
+\__zhvt_set_shukou_content:
+\ExplSyntaxOff
+
+\maketitle
+
+% 单篇，无多卷目录，不渲染目录页
+
+\juan{昭帝纪}{卷七~昭帝纪第七}
+\hspace*{2em}孝昭皇帝。武帝少子也。母曰赵婕妤。本以有奇异得幸。及生帝。亦奇异。语在外戚传。\\
+\hspace*{2em}武帝末。戾太子败。燕王旦。广陵王胥行骄嫚。后元二年二月上疾病。遂立昭帝为太子。年八岁。以侍中奉车都尉霍光为大司马大将军。受遗诏辅少主。\\
+\hspace*{2em}明日。武帝崩。戊辰。太子即皇帝位。谒高庙。帝姊鄂邑公主益汤沐邑。为长公主。共养省中。\\
+\hspace*{2em}大将军光秉政。领尚书事。车骑将军金日磾。左将军上官桀副焉。\\
+\hspace*{2em}夏六月。赦天下。\\
+\hspace*{2em}秋七月。有星孛于东方。\\
+\hspace*{2em}济北王宽有罪。自杀。\\
+\hspace*{2em}赐长公主及宗室昆弟各有差。追遵赵婕妤为皇太后。起云陵。\\
+\hspace*{2em}冬。匈奴入朔方。杀略吏民。发军屯西河。左将军桀行北边。\\
+\hspace*{2em}始元元年春二月。黄鹄下建章宫太液池中。公卿上寿。赐诸侯王。列侯。宗室金钱各有差。\\
+\hspace*{2em}已亥。上耕于钩盾弄田。\\
+\hspace*{2em}益封燕王。广陵王及鄂邑长公主各万三千户。\\
+\hspace*{2em}夏。为太后起园庙云陵。\\
+\hspace*{2em}益州廉头。姑缯。牂柯谈指。同并二十四邑皆反。遣水衡都尉吕破胡募吏民及发犍为。蜀郡奔命击益州。大破之。\\
+\hspace*{2em}有司请河内属冀州。河东属并州。\\
+\hspace*{2em}秋七月。赦天下。赐民百户牛。酒。大雨。渭桥绝。\\
+\hspace*{2em}八月。齐孝王孙刘泽谋反。欲杀青州刺史隽不疑。发觉。皆伏诛。迁不疑为京兆尹。赐钱百万。\\
+\hspace*{2em}九月丙子。车骑将军日磾薨。\\
+\hspace*{2em}闰月。遣故廷尉王平等五人持节行郡国。举贤良。问民所疾苦。冤。失职者。\\
+\hspace*{2em}冬。无冰。\\
+\hspace*{2em}二年春正月。大将军光。左将军桀皆以前捕斩反虏重合侯马通功封。光为博陆侯。桀为安阳侯。\\
+\hspace*{2em}以宗室毋在位者。举茂才刘辟强。刘长乐皆为光禄大夫。辟强守长乐卫尉。\\
+\hspace*{2em}三月。遣使者振贷贫民毋种。食者。\\
+\hspace*{2em}秋八月。诏曰。﹁往年灾害多。今年蚕。麦伤。所振贷种。食勿收责。毋令民出令年田租。﹂\\
+\hspace*{2em}冬。发习战射士诣朔方。调故吏将屯田张掖郡。\\
+\hspace*{2em}三年春二月。有星孛于西北。\\
+\hspace*{2em}秋。募民徙云陵。赐钱。田。宅。\\
+\hspace*{2em}冬十月。凤皇集东海。遣使者祠其处。\\
+\hspace*{2em}十一月壬辰朔。日有蚀之。\\
+\hspace*{2em}四年春三月甲寅。立皇后上官氏。赦天下。辞讼在后二年前。皆勿听治。\\
+\hspace*{2em}夏六月。皇后见高庙。赐长公主。丞相。将军。列侯。中二千石以下及郎吏。宗室钱。帛各有差。\\
+\hspace*{2em}徙三辅富人云陵。赐钱。户十万。\\
+\hspace*{2em}秋七月。诏曰。﹁比岁不登。民匮于食。流庸未尽还。往时令民共出马。其止勿出。诸给中都官者。且减之。﹂\\
+\hspace*{2em}冬。遣大鸿胪田广明击益州。\\
+\hspace*{2em}廷尉李种坐故纵死罪弃市。\\
+\hspace*{2em}五年春正月。追尊皇太后父为顺成侯。\\
+\hspace*{2em}夏阳男子张延年诣北阙。自称卫太子。诬罔。要斩。\\
+\hspace*{2em}夏。罢天下亭母马及马弩关。\\
+\hspace*{2em}六月。封皇后父骠骑将军上官安为桑乐侯。\\
+\hspace*{2em}诏曰。﹁朕以眇身获保宗庙。战战栗栗。夙兴夜寐。修古帝王之事。诵保傅传。孝经。论语。尚书。未云有明。其令三辅。太常举贤良各二人。郡国文学高第各一人。赐中二千石以下至吏。民爵。各有差。﹂\\
+\hspace*{2em}罢儋耳。真番郡。\\
+\hspace*{2em}秋。大鸿胪广明。军正王平击益州。斩首捕虏三万余人。获畜产五万余头。\\
+\hspace*{2em}六年春正月。上耕于上林。\\
+\hspace*{2em}二月。诏有司问郡国所举贤良。文学民所疾苦。议罢盐。铁。榷酤。\\
+\hspace*{2em}栘中监苏武前使匈奴。留单于庭十九岁乃还。奉使全节。以武为典属国。赐钱百万。\\
+\hspace*{2em}夏。旱。大雩。不得举火。\\
+\hspace*{2em}秋七月。罢榷酤官。令民得以律占租。卖酒升四钱。以边塞阔远。取天水。陇西。张掖郡各二县置金城郡。\\
+\hspace*{2em}诏曰。﹁钩町侯毋波率其君长。人民击反者。斩首捕虏有功。其立毋波为钩町王。大鸿胪广明将率有功。赐爵关内侯。食邑。﹂\\
+\hspace*{2em}元凤元年春。长公主共养劳苦。复以蓝田益长公主汤沐邑。\\
+\hspace*{2em}泗水戴王前甍。以毋嗣。国除。后宫有遗腹子暖。相。内史不奏言。上闻而怜之。立暖为泗水王。相。内史皆下狱。\\
+\hspace*{2em}三月。赐郡国所选有行义者涿郡韩福等五人帛。人五十匹。遣归。诏曰。﹁朕闵劳以官职之事。其务修孝。弟以孝乡里。令郡。县常以正月赐羊。酒。有不幸者赐衣被一袭。祠以中牢。﹂\\
+\hspace*{2em}武都氐人反。遣执金吾马适建。龙额侯韩增。大鸿胪广明将三辅。太常徒。皆免刑击之。\\
+\hspace*{2em}夏六月。赦天下。\\
+\hspace*{2em}秋七月乙亥晦。日有蚀之。既。\\
+\hspace*{2em}八月。改始元为元凤。\\
+\hspace*{2em}九月。鄂邑长公主。燕王旦与左将军上官桀。桀子票骑将军安。御史大夫桑弘羊皆谋反。伏诛。初。桀。安父子与大将军光争权。欲害之。诈使人为燕王旦上书言光罪。时上年十四。觉其诈。后有谮光者。上辄怒曰。﹁大将军国家忠臣。先帝所属。敢有谮毁者。坐之。﹂光由是得尽忠。语在燕王。霍光传。\\
+\hspace*{2em}冬十月。诏曰。﹁左将军安阳侯桀。票骑将军桑乐侯安。御史大夫弘羊皆数以邪枉干辅政。大将军不听。而怀怨望。与燕王通谋。置驿往来相约结。燕王遣寿西长。孙纵之等赂遗长公主。丁外人。谒者杜延年。大将军长史公孙遗等。交通私书。共谋令长公主置酒。伏兵杀大将军光。征立燕王为天子。大逆毋道。故稻田使者燕仓先发觉。以告大司农敞。敞告谏大夫延年。延年以闻。丞相征事任宫手捕斩桀。丞相少史王寿诱将安入府门。皆已伏诛。\\
+\hspace*{2em}吏民得以安。封延年。仓。宫。寿皆为列侯。﹂又曰。﹁燕王迷惑失道。前与齐王子刘泽等为逆。抑而不扬。望王反道自新。今乃与长公主及左将军桀等谋危宗庙。王及公主皆自伏辜。其赦王太子建。公主子文信及宗室子与燕王。上官桀等谋反父母同产当坐者。皆免为庶人。其吏为桀等所诖误。未发觉在吏者。除其罪。﹂。\\
+\hspace*{2em}二年夏四月。上自建章宫徙未央宫。大置酒。赐郎从宫帛。及宗室子钱。人二十万。吏民献牛。酒者赐帛。人一匹。\\
+\hspace*{2em}六月。赦天下。诏曰。﹁朕闵百姓未赡。前年减漕三百万石。颇省乘舆马及苑马。以补边郡三辅传马。其令郡国毋敛今年马口钱。三辅。太常郡得以叔。粟当赋。﹂\\
+\hspace*{2em}三年春正月。泰山有大石自起立。上林有柳树枯僵自起生。\\
+\hspace*{2em}罢中牟苑赋贫民。诏曰。﹁乃者民被水灾。颇匮于食。朕虚仓廪。使使者振困乏。其止四年毋漕。三年以前所振贷。非丞相。御史所请。边郡受牛者勿收责。﹂\\
+\hspace*{2em}夏四月。少府徐仁。廷尉王平。左冯翊贾胜胡皆坐纵反者。仁自杀。平。胜胡皆要斩。\\
+\hspace*{2em}冬。辽东乌桓反。以中朗将范明友为度辽将军。将北边七郡。郡二千骑击之。\\
+\hspace*{2em}四年春正月丁亥。帝加元服。见于高庙。赐诸侯王。丞相。大将军。列侯。宗室下至吏。民金。帛。牛。酒各有差。赐中二千石以下及天下民爵。毋收四年。五年口赋。三年以前逋更赋未入者。皆勿收。令天下酺五日。\\
+\hspace*{2em}甲戌。丞相千秋薨。\\
+\hspace*{2em}夏四月。诏曰。﹁度辽将军明友前以羌骑校尉将羌王。侯。君。长以下击益州反虏。后复率击武都反氐。今破乌桓。斩虏获生。有功。其封明友为平陵侯。平乐监傅介子持节使。诛斩楼兰王安。归首县北阙。封义阳侯。﹂\\
+\hspace*{2em}五月丁丑。孝文庙正殿火。上及群臣皆素服。发中二千石将五校作治。六月成。太常及庙令。丞。郎吏皆劾大不敬。会赦。太常轑阳侯德免为庶人。\\
+\hspace*{2em}六月。赦天下。\\
+\hspace*{2em}五年春正月。广陵王来朝。益国万一千户。赐钱二千万。黄金二百斤。剑二。安车一。乘马二驷。\\
+\hspace*{2em}夏。大旱。\\
+\hspace*{2em}六月。发三辅及郡国恶少年吏有告劾亡者。屯辽东。\\
+\hspace*{2em}秋。罢象郡。分属郁林。牂柯。\\
+\hspace*{2em}冬十一月。大雷。\\
+\hspace*{2em}十二月庚戌。丞相訢薨。\\
+\hspace*{2em}六年春正月。募郡国徒筑辽东玄菟城。夏。赦天下。诏曰。﹁夫谷贱伤农。今三辅。太常谷减贱。其令以叔粟当今年赋。﹂\\
+\hspace*{2em}右将军张安世宿卫忠谨。封富平侯。\\
+\hspace*{2em}乌桓复犯塞。遣度辽将军范明友击之。\\
+\hspace*{2em}元平元年春二月。诏曰。﹁天下以农。桑为本。日者省用。罢不急官。减外徭。耕。桑者益众。而百姓未能家给。朕甚愍焉。其减口赋钱。﹂有司奏请减什三。上许之。\\
+\hspace*{2em}甲申晨。有流星。大如月。众星皆随西行。\\
+\hspace*{2em}夏四月癸未。帝崩于未央宫。\\
+\hspace*{2em}六月壬申。葬平陵。\\
+\hspace*{2em}赞曰。昔周成以孺子继统。而有管。蔡四国流言之变。孝昭幼年即位。亦有燕。盍。上官逆乱之谋。成王不疑周公。孝昭委任霍光。各因其时以成名。大矣哉。承孝武奢侈余敝师旅之后。海内虚耗。户口减半。光知时务之要。轻徭薄赋。与民休息。至始元。元凤之间。匈奴和亲。百姓充实。举贤良。文学。问民所疾苦。议盐。铁而罢榷酤。尊号曰﹁昭﹂。不亦宜乎。\par
+\end{document}
